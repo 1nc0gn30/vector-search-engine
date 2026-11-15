@@ -39,12 +39,23 @@
         "description": "100% client-side in-browser vector database and ANN search engine with HNSW skip-graph indexing and BM25 hybrid search.",
         "offers": {
           "@type": "Offer",
-          "price": "19",
+          "price": "0",
           "priceCurrency": "USD"
         },
-        "creator": {
+        "author": {
           "@type": "Person",
-          "name": "1nc0gn30",
+          "name": "Neal Frazier",
+          "alternateName": "1nc0gn30",
+          "url": "https://nealfrazier.tech"
+        },
+        "creator": {
+          "@type": "Organization",
+          "name": "Neal Frazier Tech",
+          "url": "https://nullai.tech"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Neal Frazier Tech (@1nc0gn30) • NullAI Platform",
           "url": "https://nullai.tech"
         }
       },
@@ -69,10 +80,10 @@
           },
           {
             "@type": "Question",
-            "name": "What checkout methods are supported?",
+            "name": "Is Vector Studio free to use and how can I support Neal Frazier Tech?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Credit cards, Apple Pay, and Google Pay via Stripe Checkout, plus instant Solana Web3 settlement via Solana Tip for $0 lifetime access."
+              "text": "Vector Studio is 100% free and open access with zero paywalls. Optional support is available via Buy Us a Coffee on Stripe (https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X) or Solana tip (GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK)."
             }
           }
         ]
@@ -156,8 +167,11 @@
     .header-container {
       max-width: 1600px;
       margin: 0 auto;
-      padding: 0 24px;
-      height: 64px;
+      padding: 10px 24px;
+      min-height: 64px;
+      height: auto;
+      flex-wrap: wrap;
+      gap: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -993,9 +1007,10 @@
 <div class="zoth-brand-bar"><span class="zoth-z">Z</span><span class="zoth-name">Zoth Studio</span><span class="zoth-tool">Vector Search Engine</span><span class="zoth-spacer"></span><span class="zoth-badge">NULLAI · SOVEREIGN</span></div>
 
 <!-- 100% Open-Access Support Bar -->
-<div id="zoth-coffee-support-bar" style="background: linear-gradient(90deg, rgba(16,185,129,0.12), rgba(212,175,55,0.14)); border-bottom: 1px solid rgba(212,175,55,0.35); padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; z-index: 9999;">
-  <span style="color: #10B981; font-weight: 800;">✦ 100% FREE &amp; OPEN SOURCE</span>
-  <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" style="background: #D4AF37; color: #08080B; padding: 4px 12px; border-radius: 6px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">☕ Buy Us a Coffee</a>
+<div id="zoth-coffee-support-bar" style="background: linear-gradient(90deg, #091310, #12100B); border-bottom: 1px solid rgba(212,175,55,0.35); padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; z-index: 9999; max-width: 100%; box-sizing: border-box;">
+  <span style="color: #10B981; font-weight: 800;">✦ 100% FREE &amp; OPEN ACCESS · ZERO PAYWALLS</span>
+  <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" style="background: #D4AF37; color: #08080B; padding: 4px 12px; border-radius: 6px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">☕ Buy Us a Coffee (Stripe)</a>
+  <a href="solana:GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" title="Solana Tip Address: GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" onclick="if(navigator.clipboard){navigator.clipboard.writeText('GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK');this.textContent='✓ Copied GG2eQb...dXoK!';}" style="background: #047857; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.28); padding: 4px 12px; border-radius: 6px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">◎ Solana Tip (GG2e...dXoK)</a>
 </div>
 
 <!-- Header -->
@@ -2602,7 +2617,7 @@
 
   <footer class="zoth-brand-footer" style="display:flex; justify-content:space-between; align-items:center; padding:16px 24px; border-top:1px solid rgba(255,255,255,0.08); font-size:12px; color:var(--text-secondary); flex-wrap:wrap; gap:12px;">
     <div class="zoth-foot-name">Vector Studio v2.5.0</div>
-    <div>Engineered by 1nc0gn30 • NullAI (<a href="https://github.com/1nc0gn30/vector-search-engine" target="_blank" rel="noopener" style="color:var(--g-blue); text-decoration:none;">@1nc0gn30</a>) &bull; <a href="https://nullai.tech" target="_blank" rel="noopener" style="color:var(--text-secondary); text-decoration:none;">NullAI Platform</a></div>
+    <div>Engineered by <strong>Neal Frazier Tech</strong> (<a href="https://github.com/1nc0gn30/vector-search-engine" target="_blank" rel="noopener noreferrer" style="color:var(--g-blue); text-decoration:none;">@1nc0gn30</a>) &bull; <a href="https://nullai.tech" target="_blank" rel="noopener noreferrer" style="color:var(--text-secondary); text-decoration:none;">NullAI Platform</a></div>
   </footer>
   
 
