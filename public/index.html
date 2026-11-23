@@ -273,31 +273,37 @@
     .tabs-bar {
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border-color);
-      padding: 0 24px;
+      padding: 0 16px;
+      position: relative;
     }
     .tabs-container {
       max-width: 1600px;
       margin: 0 auto;
       display: flex;
-      gap: 8px;
+      flex-wrap: nowrap;
+      gap: 4px;
       overflow-x: auto;
-      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-color) transparent;
     }
-    .tabs-container::-webkit-scrollbar { display: none; }
+    .tabs-container::-webkit-scrollbar { height: 4px; }
+    .tabs-container::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
     .tab-btn {
       background: transparent;
       border: none;
       border-bottom: 3px solid transparent;
-      padding: 14px 18px;
+      padding: 12px 12px;
       font-family: var(--font-family);
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
       color: var(--text-secondary);
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       transition: all 0.2s;
     }
     .tab-btn:hover {
@@ -1004,13 +1010,14 @@
   <link rel="stylesheet" href="zoth-theme.css">
 </head>
 <body>
-<div class="zoth-brand-bar"><span class="zoth-z">Z</span><span class="zoth-name">Zoth Studio</span><span class="zoth-tool">Vector Search Engine</span><span class="zoth-spacer"></span><span class="zoth-badge">NULLAI · SOVEREIGN</span></div>
-
-<!-- 100% Open-Access Support Bar -->
-<div id="zoth-coffee-support-bar" style="background: linear-gradient(90deg, #091310, #12100B); border-bottom: 1px solid rgba(212,175,55,0.35); padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; z-index: 9999; max-width: 100%; box-sizing: border-box;">
-  <span style="color: #10B981; font-weight: 800;">✦ 100% FREE &amp; OPEN ACCESS · ZERO PAYWALLS</span>
-  <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" style="background: #D4AF37; color: #08080B; padding: 4px 12px; border-radius: 6px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">☕ Buy Us a Coffee (Stripe)</a>
-  <a href="solana:GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" title="Solana Tip Address: GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" onclick="if(navigator.clipboard){navigator.clipboard.writeText('GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK');this.textContent='✓ Copied GG2eQb...dXoK!';}" style="background: #047857; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.28); padding: 4px 12px; border-radius: 6px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">◎ Solana Tip (GG2e...dXoK)</a>
+<div class="zoth-brand-bar" style="flex-wrap: wrap; gap: 8px 12px;">
+  <span class="zoth-z">Z</span>
+  <span class="zoth-name">Zoth Studio</span>
+  <span class="zoth-tool">Vector Search Engine</span>
+  <span class="zoth-spacer"></span>
+  <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" style="background: #D4AF37; color: #08080B; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">☕ Buy Us a Coffee</a>
+  <a href="solana:GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" title="Solana Tip Address: GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK" onclick="if(navigator.clipboard){navigator.clipboard.writeText('GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK');this.textContent='✓ Copied GG2e...dXoK';}" style="background: #047857; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22); padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">◎ Solana Tip</a>
+  <span class="zoth-badge">NULLAI · SOVEREIGN</span>
 </div>
 
 <!-- Header -->
@@ -1066,19 +1073,19 @@
         ⌕ Live Search Simulator
       </button>
       <button class="tab-btn" onclick="showTab('hnsw')">
-        ◈ HNSW Multi-Layer Inspector
+        ◈ HNSW Inspector
       </button>
       <button class="tab-btn" onclick="showTab('hybrid')">
-        ⚖️ Hybrid & RRF Blending Lab
+        ⚖️ Hybrid &amp; RRF Lab
       </button>
       <button class="tab-btn" onclick="showTab('benchmark')">
         ⚡ Benchmark Console
       </button>
       <button class="tab-btn" onclick="showTab('manage')">
-        ◈ Documents & Collections
+        ◈ Documents &amp; Collections
       </button>
       <button class="tab-btn" onclick="showTab('clustering')">
-        ✦ Vector Clustering & Silhouette
+        ✦ Vector Clusters
       </button>
     </div>
   </div>
