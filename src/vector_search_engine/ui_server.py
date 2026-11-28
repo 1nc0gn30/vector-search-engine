@@ -43,6 +43,54 @@ _COLLECTIONS_REGISTRY: Dict[str, VectorCollection] = {}
 _REGISTRY_LOCK = threading.Lock()
 _START_TIME = time.time()
 
+_TRUSTED_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+# Max JSON request body: 1 MiB. Anything larger is a 413, never read fully.
+_MAX_JSON_BODY = 1_048_576
+
+
+class _BadInput(ValueError):
+    """Malformed user input that must surface as HTTP 400 (never 500)."""
+
+
+def _is_trusted_host(value) -> bool:
+    """True only for loopback Host headers (DNS-rebinding guard)."""
+    if not value:
+        return False
+    host = str(value).split("@")[-1].split(",")[0].strip()
+    if host.startswith("["):
+        return host[1:].split("]")[0].lower() in _TRUSTED_HOSTS
+    try:
+        import ipaddress as _ip
+        candidate = host.split(":")[0] if host.count(":") == 1 and "." in host else host
+        if _ip.ip_address(candidate).is_loopback:
+            return True
+    except ValueError:
+        pass
+    return host.split(":")[0].strip().lower() in _TRUSTED_HOSTS
+
+
+def _clamp_num(value: Any, cast, default: Any, lo: float, hi: float, name: str) -> Any:
+    """Coerce a JSON scalar into [lo, hi]; garbage raises _BadInput (400)."""
+    if value is None:
+        return default
+    try:
+        num = cast(value)
+    except (TypeError, ValueError):
+        raise _BadInput(f"field '{name}' must be numeric")
+    if isinstance(num, float) and (num != num or num in (float("inf"), float("-inf"))):
+        raise _BadInput(f"field '{name}' must be numeric")
+    return max(lo, min(hi, num))
+
+
+def _sanitize_col_name(value: Any) -> str:
+    """Collection names are URL-safe tokens (also registry keys)."""
+    import re
+    name = str(value or "").strip()
+    if not re.match(r"^[A-Za-z0-9_-]{1,64}$", name):
+        raise _BadInput("field 'name' must be 1-64 chars of [A-Za-z0-9_-]")
+    return name
+
 # Root directory for public static assets
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent.parent
 PUBLIC_DIR = PACKAGE_ROOT / "public"
@@ -86,6 +134,55 @@ def _cors_origin(handler) -> str:
 class StudioRequestHandler(BaseHTTPRequestHandler):
     """HTTP Request Handler providing REST API and static asset delivery."""
 
+    server_version = "VectorStudio"
+
+    def end_headers(self):
+        # Hardened on every response. No X-Frame-Options on purpose: it cannot
+        # express an allowlist and SAMEORIGIN would break the first-party
+        # Studio embed on :3000; the CSP frame-ancestors allowlist is the policy.
+        # NOTE: script/style 'unsafe-inline' covers this page's own first-party
+        # app logic (audited: no eval, no remote code, scripts same-origin).
+        # Google Fonts allowlisted for Google Sans / Roboto Mono / Roboto.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "img-src 'self' data:; "
+            "font-src 'self' data: https://fonts.gstatic.com; "
+            "connect-src 'self' http://127.0.0.1:* http://localhost:*; "
+            "frame-ancestors 'self' http://127.0.0.1:3000 http://localhost:3000 http://127.0.0.1:* http://localhost:* https://zoth.nullai.tech; "
+            "base-uri 'self'; "
+            "object-src 'none'",
+        )
+        super().end_headers()
+
+    def _deny_non_loopback_host(self) -> bool:
+        """Reject DNS-rebinding style Host headers with 403. True when denied."""
+        if not _is_trusted_host(self.headers.get("Host", "")):
+            body = b'{"error": "Forbidden: non-loopback Host header"}'
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+        return False
+
+    def _deny_evil_origin(self) -> bool:
+        """Reject cross-origin browser POST/DELETE with JSON 403."""
+        if not _is_local_origin(self.headers.get("Origin")):
+            body = b'{"error": "cross-origin request blocked"}'
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+        return False
+
     def _set_headers(
         self,
         status_code: int = 200,
@@ -94,6 +191,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_response(status_code)
         self.send_header("Content-Type", content_type)
         self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+        self.send_header("Vary", "Origin")
+        self.send_header("Vary", "Origin")
         self.send_header(
             "Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS"
         )
@@ -104,6 +203,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         """Handle CORS preflight requests."""
+        if self._deny_non_loopback_host():
+            return
         self._set_headers(204)
 
     def _send_json(self, data: Any, status_code: int = 200) -> None:
@@ -114,6 +215,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.end_headers()
@@ -126,20 +228,30 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self._send_json({"error": message, "status": status_code}, status_code=status_code)
 
     def _parse_json_body(self) -> Dict[str, Any]:
-        """Read and parse JSON body from request."""
-        content_length = int(self.headers.get("Content-Length", 0))
-        if content_length <= 0:
-            return {}
-        raw_body = self.rfile.read(content_length).decode("utf-8")
-        if not raw_body.strip():
+        # Raises _BadInput (a ValueError): oversize -> 413, malformed -> 400.
+        try:
+            content_length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            content_length = 0
+        if content_length < 0:
+            content_length = 0
+        if content_length > _MAX_JSON_BODY:
+            raise _BadInput("Request body too large (max 1 MiB)")
+        if content_length == 0:
             return {}
         try:
-            return json.loads(raw_body)
-        except json.JSONDecodeError as err:
-            raise ValueError(f"Malformed JSON request body: {err}")
+            raw_body = self.rfile.read(content_length).decode("utf-8")
+            body = json.loads(raw_body.strip() or "{}")
+        except (UnicodeDecodeError, ValueError):
+            raise _BadInput("Malformed JSON request body")
+        if not isinstance(body, dict):
+            raise _BadInput("JSON body must be an object")
+        return body
 
     def do_GET(self) -> None:
         """Route GET requests for static files and REST endpoints."""
+        if self._deny_non_loopback_host():
+            return
         parsed_url = urlparse(self.path)
         path = unquote(parsed_url.path)
 
@@ -220,7 +332,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             elif len(parts) == 2 and parts[1] == "clusters":
                 # GET /api/collections/<name>/clusters
                 qs = parse_qs(parsed_url.query)
-                k = int(qs.get("k", [3])[0])
+                try:
+                    k = _clamp_num(qs.get("k", [3])[0], int, 3, 1, 128, "k")
+                except _BadInput as e:
+                    self._send_error_json(str(e), status_code=400)
+                    return
                 method = qs.get("method", ["kmeans"])[0]
                 with _REGISTRY_LOCK:
                     res = col.cluster(k=k, method=method)
@@ -240,6 +356,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
                 self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+                self.send_header("Vary", "Origin")
                 self.end_headers()
                 self.wfile.write(content)
             else:
@@ -248,14 +365,25 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
                 self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+                self.send_header("Vary", "Origin")
                 self.end_headers()
                 self.wfile.write(content)
             return
 
-        # Attempt to serve relative file from public directory
+        # Attempt to serve relative file from public directory (traversal-safe:
+        # _safe_rel drops '..'/absolute/drive segments, resolve() enforces
+        # containment; no directory listings ever).
         rel_path = _safe_rel(path)
-        target_file = PUBLIC_DIR / rel_path
-        if target_file.exists() and target_file.is_file():
+        target_file = None
+        if rel_path:
+            try:
+                base = PUBLIC_DIR.resolve()
+                candidate = (base / rel_path).resolve()
+                if str(candidate).startswith(str(base) + os.sep) and candidate.is_file():
+                    target_file = candidate
+            except (OSError, RuntimeError):
+                target_file = None
+        if target_file is not None:
             mime_type, _ = mimetypes.guess_type(str(target_file))
             mime_type = mime_type or "application/octet-stream"
             content = target_file.read_bytes()
@@ -263,6 +391,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", mime_type)
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+            self.send_header("Vary", "Origin")
             self.end_headers()
             self.wfile.write(content)
         else:
@@ -270,29 +399,36 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         """Route POST requests for collection creation, inserts, queries, benchmarks."""
-
-        if not _is_local_origin(self.headers.get("Origin")):
-
-            self.send_error(403, "Cross-origin request blocked")
-
+        if self._deny_non_loopback_host():
+            return
+        if self._deny_evil_origin():
             return
         parsed_url = urlparse(self.path)
         path = unquote(parsed_url.path)
 
         try:
             body = self._parse_json_body()
+        except _BadInput as e:
+            self._send_error_json(str(e), status_code=413 if "too large" in str(e) else 400)
+            return
         except ValueError as e:
             self._send_error_json(str(e), status_code=400)
             return
 
+        try:
+            self._dispatch_post(path, body)
+        except _BadInput as e:
+            self._send_error_json(str(e), status_code=400)
+        except ValueError as e:
+            self._send_error_json(f"Invalid request: {e}", status_code=400)
+
+    def _dispatch_post(self, path: str, body: Dict[str, Any]) -> None:
+        """Route POST actions. Raises _BadInput on malformed user input."""
         # POST /api/collections (Create collection)
         if path == "/api/collections":
-            col_name = body.get("name")
-            if not col_name:
-                self._send_error_json("Missing required field 'name'", status_code=400)
-                return
+            col_name = _sanitize_col_name(body.get("name"))
 
-            dim = int(body.get("dimension", 128))
+            dim = _clamp_num(body.get("dimension", 128), int, 128, 1, 4096, "dimension")
             metric = body.get("metric", "cosine")
             index_type = body.get("index_type", "hnsw")
             hnsw_cfg = body.get("hnsw_config")
@@ -341,8 +477,14 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     self._send_error_json("Expected 'documents' to be a list", status_code=400)
                     return
 
+                if len(docs) > 1000:
+                    self._send_error_json("Too many documents (max 1000 per request)", status_code=400)
+                    return
                 inserted_ids = []
                 for doc in docs:
+                    if not isinstance(doc, dict):
+                        self._send_error_json("Each document must be an object", status_code=400)
+                        return
                     doc_id = str(doc.get("id") or f"doc_{len(col) + 1}")
                     vec = doc.get("vector")
                     if not vec:
@@ -365,7 +507,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 if not vector:
                     self._send_error_json("Missing required field 'vector'", status_code=400)
                     return
-                k = int(body.get("k") or body.get("top_k") or 10)
+                k = _clamp_num(body.get("k") if body.get("k") is not None else body.get("top_k"), int, 10, 1, 1000, "k")
                 filter_expr = body.get("filter") or body.get("filter_expr")
                 include_vector = bool(body.get("include_vector", False))
 
@@ -395,8 +537,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     else:
                         query_vec = generate_random_vector(col.config.dimension)
 
-                k = int(body.get("k") or body.get("top_k") or 10)
-                alpha = float(body.get("alpha", 0.5))
+                k = _clamp_num(body.get("k") if body.get("k") is not None else body.get("top_k"), int, 10, 1, 1000, "k")
+                alpha = _clamp_num(body.get("alpha", 0.5), float, 0.5, 0.0, 1.0, "alpha")
                 fusion_method = str(body.get("fusion_method", "rrf"))
                 filter_expr = body.get("filter") or body.get("filter_expr")
 
@@ -420,11 +562,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
             elif len(parts) == 2 and parts[1] == "clusters":
                 # POST /api/collections/<name>/clusters
-                k = int(body.get("k") or 3)
+                k = _clamp_num(body.get("k"), int, 3, 1, 128, "k")
                 method = str(body.get("method") or "kmeans")
                 filter_expr = body.get("filter") or body.get("filter_expr")
-                max_iter = int(body.get("max_iter") or 50)
-                seed = int(body.get("seed") or 42)
+                max_iter = _clamp_num(body.get("max_iter"), int, 50, 1, 1000, "max_iter")
+                seed = _clamp_num(body.get("seed"), int, 42, -2147483648, 2147483647, "seed")
                 with _REGISTRY_LOCK:
                     res = col.cluster(
                         k=k,
@@ -440,11 +582,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         """Route DELETE requests for collection deletion."""
-
-        if not _is_local_origin(self.headers.get("Origin")):
-
-            self.send_error(403, "Cross-origin request blocked")
-
+        if self._deny_non_loopback_host():
+            return
+        if self._deny_evil_origin():
             return
         parsed_url = urlparse(self.path)
         path = unquote(parsed_url.path)
@@ -464,10 +604,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _run_benchmark(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Execute in-memory synthetic benchmark comparing Flat vs HNSW."""
-        num_vecs = int(body.get("num_vectors", 300))
-        dim = int(body.get("dimension", 32))
-        queries_count = int(body.get("queries_count", 30))
-        k = int(body.get("k", 10))
+        num_vecs = _clamp_num(body.get("num_vectors", 300), int, 300, 1, 2000, "num_vectors")
+        dim = _clamp_num(body.get("dimension", 32), int, 32, 1, 2048, "dimension")
+        queries_count = _clamp_num(body.get("queries_count", 30), int, 30, 1, 200, "queries_count")
+        k = _clamp_num(body.get("k", 10), int, 10, 1, 100, "k")
         metric = DistanceMetric.from_str(body.get("metric", "cosine"))
 
         # Generate vectors

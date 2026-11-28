@@ -1615,6 +1615,18 @@
   </div>
 
   <script>
+    /* XSS guard: inserted documents / metadata / collection names are user-controlled.
+       Every data interpolation into innerHTML uses escHtml(). */
+    function escHtml(v) {
+      if (v === null || v === undefined) return '';
+      return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function urlSeg(v) {
+      return encodeURIComponent(String(v === null || v === undefined ? '' : v));
+    }
+    function fileStem(v) {
+      return String(v === null || v === undefined ? 'export' : v).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 64) || 'export';
+    }
     // Global Studio State
     const state = {
       theme: localStorage.getItem('theme') || 'light',
@@ -1983,7 +1995,7 @@
 
     async function loadCollectionItems() {
       if (!state.currentCollection) return;
-      const data = await apiFetch(`/api/collections/${state.currentCollection}/items`);
+      const data = await apiFetch(`/api/collections/${urlSeg(state.currentCollection)}/items`);
       if (data && data.items) {
         state.items = data.items;
         computeProjections(state.items);
@@ -2205,7 +2217,7 @@
         vectorQuery = state.items[0].vector;
       }
 
-      const res = await apiFetch(`/api/collections/${state.currentCollection}/query`, {
+      const res = await apiFetch(`/api/collections/${urlSeg(state.currentCollection)}/query`, {
         method: 'POST',
         body: JSON.stringify({
           vector: vectorQuery,
@@ -2245,10 +2257,10 @@
           <div class="result-score-bar-bg">
             <div class="result-score-bar-fill" style="width: ${pct}%;"></div>
           </div>
-          <div style="font-weight: 600; font-size: 14px; margin-top: 4px;">${r.id}</div>
-          <div class="result-doc-text">${r.document || 'No text snippet'}</div>
+          <div style="font-weight: 600; font-size: 14px; margin-top: 4px;">${escHtml(r.id)}</div>
+          <div class="result-doc-text">${escHtml(r.document) || 'No text snippet'}</div>
           <div class="chips-row">
-            ${Object.entries(r.metadata || {}).map(([k, v]) => `<span class="chip">${k}: ${v}</span>`).join('')}
+            ${Object.entries(r.metadata || {}).map(([k, v]) => `<span class="chip">${escHtml(k)}: ${escHtml(v)}</span>`).join('')}
           </div>
         `;
         deck.appendChild(card);
@@ -2353,7 +2365,7 @@
       const alpha = parseFloat(document.getElementById('hybridAlphaSlider').value);
       const method = document.getElementById('hybridMethodSelect').value;
 
-      const res = await apiFetch(`/api/collections/${state.currentCollection}/hybrid`, {
+      const res = await apiFetch(`/api/collections/${urlSeg(state.currentCollection)}/hybrid`, {
         method: 'POST',
         body: JSON.stringify({
           query_text: q,
@@ -2385,19 +2397,19 @@
               <span class="result-rank-badge">#${idx + 1}</span>
               <span style="font-family: var(--font-mono); font-weight: 700; color: var(--g-green);">${r.combined_score.toFixed(4)}</span>
             </div>
-            <div style="font-weight: 600;">${r.id}</div>
-            <div class="result-doc-text">${r.document || ''}</div>
+            <div style="font-weight: 600;">${escHtml(r.id)}</div>
+            <div class="result-doc-text">${escHtml(r.document) || ''}</div>
           </div>
         `;
         denseDeck.innerHTML += `
           <div class="result-card">
-            <div style="font-weight: 600;">#${r.dense_rank} - ${r.id}</div>
+            <div style="font-weight: 600;">#${r.dense_rank} - ${escHtml(r.id)}</div>
             <div style="font-family: var(--font-mono); font-size: 12px; color: var(--g-blue);">Dense Score: ${r.dense_score.toFixed(3)}</div>
           </div>
         `;
         sparseDeck.innerHTML += `
           <div class="result-card">
-            <div style="font-weight: 600;">#${r.sparse_rank} - ${r.id}</div>
+            <div style="font-weight: 600;">#${r.sparse_rank} - ${escHtml(r.id)}</div>
             <div style="font-family: var(--font-mono); font-size: 12px; color: var(--g-yellow);">BM25 Score: ${r.sparse_score.toFixed(3)}</div>
           </div>
         `;
@@ -2506,7 +2518,7 @@
       let metadata = {};
       try { metadata = JSON.parse(metaStr); } catch (e) {}
 
-      await apiFetch(`/api/collections/${state.currentCollection}/insert`, {
+      await apiFetch(`/api/collections/${urlSeg(state.currentCollection)}/insert`, {
         method: 'POST',
         body: JSON.stringify({ documents: [{ id, document: text, vector, metadata }] })
       });
@@ -2519,7 +2531,7 @@
       const box = document.getElementById('collectionDetailBox');
       box.innerHTML = `
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px;">
-          <div class="stat-pill"><span class="stat-pill-label">Name</span><span class="stat-pill-val" style="font-size: 16px;">${state.currentCollection}</span></div>
+          <div class="stat-pill"><span class="stat-pill-label">Name</span><span class="stat-pill-val" style="font-size: 16px;">${escHtml(state.currentCollection)}</span></div>
           <div class="stat-pill"><span class="stat-pill-label">Total Documents</span><span class="stat-pill-val">${state.items.length}</span></div>
         </div>
       `;
@@ -2537,7 +2549,7 @@
 
       document.getElementById('clusterStatusSubtitle').innerText = `Running ${method} clustering on ${state.currentCollection}...`;
 
-      const res = await apiFetch(`/api/collections/${state.currentCollection}/clusters`, {
+      const res = await apiFetch(`/api/collections/${urlSeg(state.currentCollection)}/clusters`, {
         method: 'POST',
         body: JSON.stringify({ method, k, max_iter: maxIter, seed })
       });
@@ -2564,7 +2576,7 @@
         const color = clusterColors[idx % clusterColors.length];
         const metaBadges = Object.entries(c.top_metadata || {}).map(([key, vals]) => {
           const topVal = Object.keys(vals)[0] || '';
-          return `<span class="badge" style="background: var(--bg-hover); color: var(--text-primary); margin-right: 4px; margin-bottom: 4px;">${key}:${topVal}</span>`;
+          return `<span class="badge" style="background: var(--bg-hover); color: var(--text-primary); margin-right: 4px; margin-bottom: 4px;">${escHtml(key)}:${escHtml(topVal)}</span>`;
         }).join('');
 
         return `
@@ -2574,7 +2586,7 @@
               <span class="badge" style="background: var(--bg-hover);">${c.size} items</span>
             </div>
             <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 6px;">
-              <strong>Medoid Exemplar:</strong> <code>${c.medoid_id || '(none)'}</code>
+              <strong>Medoid Exemplar:</strong> <code>${escHtml(c.medoid_id) || '(none)'}</code>
             </div>
             <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 6px;">
               <strong>Dispersion:</strong> ${c.dispersion.toFixed(4)} | <strong>Diameter:</strong> ${c.diameter.toFixed(4)}
@@ -2617,7 +2629,7 @@
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `vector_benchmark_${state.currentCollection}.json`;
+      a.download = `vector_benchmark_${fileStem(state.currentCollection)}.json`;
       a.click();
     }
   </script>
