@@ -1087,6 +1087,7 @@
       <button class="tab-btn" onclick="showTab('clustering')">
         ✦ Vector Clusters
       </button>
+      <button class="tab-btn" id="copyViewLinkBtn" type="button" aria-label="Copy shareable view link">⧉ Copy view link</button>
     </div>
   </div>
 
@@ -1645,6 +1646,81 @@
     };
 
     // Initialize Studio
+    // Shareable view links (?view=&collection=&q=&k=). Prefill only — never
+    // auto-runs a search; the operator reviews, then presses Search.
+    const VIEW_TABS = ['explorer', 'search', 'hnsw', 'hybrid', 'benchmark', 'manage', 'clustering'];
+    function validReplayTopK(v) {
+      const n = parseInt(v, 10);
+      return (isFinite(n) && n >= 1 && n <= 25) ? n : null;
+    }
+    function applyViewFromURL() {
+      if (window.__viewConsumed) return false;
+      window.__viewConsumed = true;
+      let params;
+      try { params = new URLSearchParams(window.location.search || ''); } catch (e) { return false; }
+      if (!params || Array.from(params.keys()).length === 0) return false;
+      let applied = false;
+      const view = params.get('view');
+      if (view && VIEW_TABS.includes(view)) { try { showTab(view); applied = true; } catch (e) { /* deck not ready yet */ } }
+      if (params.has('collection')) {
+        const sel = document.getElementById('collectionSelect');
+        if (sel && params.get('collection')) { sel.value = String(params.get('collection')).slice(0, 64); applied = true; }
+      }
+      if (params.has('q')) {
+        const qi = document.getElementById('searchQueryInput');
+        if (qi) { qi.value = String(params.get('q') || '').slice(0, 2000); applied = true; }
+      }
+      if (params.has('k')) {
+        const k = validReplayTopK(params.get('k'));
+        const ks = document.getElementById('topKSlider');
+        if (ks && k !== null) { ks.value = String(k); const kv = document.getElementById('topKVal'); if (kv) kv.textContent = String(k); applied = true; }
+      }
+      return applied;
+    }
+    function buildViewLink() {
+      const params = new URLSearchParams();
+      if (typeof state !== 'undefined' && state.activeTab) params.set('view', String(state.activeTab).slice(0, 16));
+      const cs = document.getElementById('collectionSelect');
+      if (cs && cs.value) params.set('collection', String(cs.value).slice(0, 64));
+      const qi = document.getElementById('searchQueryInput');
+      if (qi && qi.value) params.set('q', String(qi.value).slice(0, 2000));
+      const ks = document.getElementById('topKSlider');
+      if (ks && ks.value) params.set('k', String(ks.value).slice(0, 4));
+      return window.location.origin + window.location.pathname + '?' + params.toString();
+    }
+    function copyViewLink(btn) {
+      const link = buildViewLink();
+      const done = () => {
+        if (!btn) return;
+        const orig = btn.textContent;
+        btn.textContent = '✓ View link copied';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done).catch(() => fallbackCopyViewLink(link, done));
+      } else {
+        fallbackCopyViewLink(link, done);
+      }
+    }
+    function fallbackCopyViewLink(link, done) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'absolute';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) { /* clipboard unavailable; link still built */ }
+      if (done) done();
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      try { applyViewFromURL(); } catch (e) { /* deck initializes independently */ }
+      const cv = document.getElementById('copyViewLinkBtn');
+      if (cv) cv.addEventListener('click', function () { copyViewLink(cv); });
+    });
     document.addEventListener('DOMContentLoaded', async () => {
       applyTheme(state.theme);
       initCanvas();
@@ -1679,7 +1755,7 @@
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
       document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
 
-      const targetBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+      const targetBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').includes(tabId));
       if (targetBtn) targetBtn.classList.add('active');
 
       const targetPanel = document.getElementById(`tab-${tabId}`);
@@ -2635,7 +2711,7 @@
   </script>
 
   <footer class="zoth-brand-footer" style="display:flex; justify-content:space-between; align-items:center; padding:16px 24px; border-top:1px solid rgba(255,255,255,0.08); font-size:12px; color:var(--text-secondary); flex-wrap:wrap; gap:12px;">
-    <div class="zoth-foot-name">Vector Studio v2.5.0</div>
+    <div class="zoth-foot-name">Vector Studio v2.6.0</div>
     <div>Engineered by <strong>Neal Frazier Tech</strong> (<a href="https://github.com/1nc0gn30/vector-search-engine" target="_blank" rel="noopener noreferrer" style="color:var(--g-blue); text-decoration:none;">@1nc0gn30</a>) &bull; <a href="https://nullai.tech" target="_blank" rel="noopener noreferrer" style="color:var(--text-secondary); text-decoration:none;">NullAI Platform</a></div>
   </footer>
   

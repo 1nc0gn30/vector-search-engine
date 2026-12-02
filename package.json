@@ -1,6 +1,6 @@
 {
   "name": "vector-search-engine",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Zero-Dependency HNSW & IVF Vector Database, BM25 Hybrid Search, MMR Diversity & Clustering — Desktop Workstation",
   "main": "electron/main.cjs",
   "bin": {

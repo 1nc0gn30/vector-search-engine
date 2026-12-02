@@ -108,7 +108,7 @@ class VectorSearchRequestHandler(http.server.SimpleHTTPRequestHandler):
             payload = {
                 "status": "healthy",
                 "service": "vector-search-engine",
-                "version": "2.5.0",
+                "version": "2.6.0",
                 "sovereign": True,
                 "engine": "HNSW + Okapi BM25 RRF Hybrid"
             }
