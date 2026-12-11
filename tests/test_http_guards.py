@@ -11,7 +11,7 @@ import unittest
 
 from vector_search_engine import ui_server as US
 
-GUARD_PORT = 18235
+GUARD_PORT = 0
 
 
 def _raw(method, target, host="127.0.0.1", origin=None, body=None, timeout=10.0):
@@ -73,11 +73,14 @@ class TestVectorHelpers(unittest.TestCase):
 class TestVectorLiveGuards(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.httpd = US.start_ui_server(host="127.0.0.1", port=GUARD_PORT, background=True)
+        global GUARD_PORT
+        cls.httpd = US.start_ui_server(host="127.0.0.1", port=0, background=True)
+        GUARD_PORT = cls.httpd.server_address[1]
 
     @classmethod
     def tearDownClass(cls):
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def test_evil_host_403(self):
         status, _, _ = _raw("GET", "/health", host="evil.example")
